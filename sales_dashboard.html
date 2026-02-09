@@ -1,0 +1,2065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sales Analytics Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .sidebar {
+            transition: all 0.3s ease;
+        }
+        .dashboard-card {
+            transition: transform 0.2s ease;
+        }
+        .dashboard-card:hover {
+            transform: translateY(-5px);
+        }
+        .chart-container {
+            position: relative;
+            height: 300px;
+        }
+        input[type="file"] {
+            display: none;
+        }
+        .file-upload-label {
+            cursor: pointer;
+            display: inline-block;
+            padding: 10px 20px;
+            background-color: #3b82f6;
+            color: white;
+            border-radius: 5px;
+            transition: background-color 0.3s;
+        }
+        .file-upload-label:hover {
+            background-color: #2563eb;
+        }
+        .active-filter {
+            background-color: #dbeafe !important;
+            border-color: #3b82f6 !important;
+        }
+        .no-data {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 200px;
+            color: #6b7280;
+            font-size: 18px;
+        }
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 8px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .page {
+            display: none;
+        }
+        .page.active {
+            display: block;
+        }
+        .voucher-badge {
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            display: inline-block;
+            margin: 2px;
+        }
+        .scrollable-filters {
+            max-height: 200px;
+            overflow-y: auto;
+            padding-right: 5px;
+        }
+        .scrollable-filters::-webkit-scrollbar {
+            width: 5px;
+        }
+        .scrollable-filters::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        .scrollable-filters::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 10px;
+        }
+        .scrollable-filters::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <!-- Header -->
+    <header class="bg-white shadow-md">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <i class="fas fa-chart-line text-blue-600 text-2xl"></i>
+                <h1 class="text-2xl font-bold text-gray-800">Sales Analytics Dashboard</h1>
+            </div>
+            <div class="flex items-center space-x-4">
+                <div id="dataStatus" class="text-sm font-medium px-3 py-1 rounded-full bg-yellow-100 text-yellow-800">
+                    <i class="fas fa-database mr-1"></i> No Data Loaded
+                </div>
+                <div class="flex items-center space-x-2">
+                    <div class="h-8 w-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold">AD</div>
+                    <span class="font-medium">Admin User</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="flex">
+        <!-- Sidebar -->
+        <aside class="sidebar bg-white w-64 min-h-screen shadow-lg py-6 hidden md:block">
+            <div class="px-4 mb-8">
+                <h2 class="text-lg font-bold text-gray-800">Navigation</h2>
+            </div>
+            <nav class="space-y-2">
+                <a href="#" class="nav-item block px-4 py-3 text-blue-600 bg-blue-50 border-r-4 border-blue-600" data-page="dashboard">
+                    <i class="fas fa-tachometer-alt mr-3"></i>Dashboard
+                </a>
+                <a href="#" class="nav-item block px-4 py-3 text-gray-700 hover:bg-gray-100 hover:text-blue-600" data-page="import">
+                    <i class="fas fa-file-import mr-3"></i>Import Data
+                </a>
+                <a href="#" class="nav-item block px-4 py-3 text-gray-700 hover:bg-gray-100 hover:text-blue-600" data-page="filters">
+                    <i class="fas fa-filter mr-3"></i>Advanced Filters
+                </a>
+                <a href="#" class="nav-item block px-4 py-3 text-gray-700 hover:bg-gray-100 hover:text-blue-600" data-page="settings">
+                    <i class="fas fa-cog mr-3"></i>Settings
+                </a>
+            </nav>
+            
+            <div class="mt-10 px-4">
+                <h3 class="text-md font-bold text-gray-800 mb-3">Quick Filters</h3>
+                <div class="space-y-2 scrollable-filters" id="quickFilters">
+                    <button class="clear-filters-btn w-full text-left px-3 py-2 rounded border bg-gray-100 hover:bg-gray-200 text-center">
+                        <i class="fas fa-times mr-2"></i>Clear All Filters
+                    </button>
+                </div>
+            </div>
+            
+            <div class="mt-10 px-4">
+                <h3 class="text-md font-bold text-gray-800 mb-3">Time Period</h3>
+                <div class="space-y-2" id="timeFilters">
+                    <button class="time-filter-btn w-full text-left px-3 py-2 rounded border hover:bg-gray-100" data-period="daily">Daily View</button>
+                    <button class="time-filter-btn w-full text-left px-3 py-2 rounded border hover:bg-gray-100" data-period="weekly">Weekly View</button>
+                    <button class="time-filter-btn w-full text-left px-3 py-2 rounded border hover:bg-gray-100" data-period="monthly">Monthly View</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 p-6">
+            <!-- Dashboard Page -->
+            <div id="dashboardPage" class="page active">
+                <!-- File Upload Section -->
+                <div class="mb-8 p-6 bg-white rounded-lg shadow-md" id="uploadSection">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4">Upload Excel File to Begin Analysis</h2>
+                    <div class="flex flex-col md:flex-row items-center justify-between">
+                        <div class="mb-4 md:mb-0">
+                            <p class="text-gray-600">Upload an Excel file (.xlsx, .xls, .csv) to analyze your sales data.</p>
+                            <p class="text-sm text-gray-500 mt-1">No data will be displayed until you upload a file.</p>
+                        </div>
+                        <div>
+                            <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+                            <label for="fileInput" class="file-upload-label">
+                                <i class="fas fa-upload mr-2"></i>Upload Excel File
+                            </label>
+                            <button id="loadSampleData" class="ml-3 px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300">
+                                <i class="fas fa-magic mr-2"></i>Generate Sample Data
+                            </button>
+                        </div>
+                    </div>
+                    <div id="uploadStatus" class="mt-4 text-sm"></div>
+                </div>
+
+                <!-- KPI Cards -->
+                <div id="kpiSection" class="hidden">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                        <div class="dashboard-card bg-white rounded-lg shadow-md p-6">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-gray-500 text-sm">Total Revenue</p>
+                                    <h3 id="totalRevenue" class="text-2xl font-bold text-gray-800 mt-1">₹0</h3>
+                                </div>
+                                <div class="bg-green-100 p-3 rounded-full">
+                                    <i class="fas fa-rupee-sign text-green-600 text-xl"></i>
+                                </div>
+                            </div>
+                            <p class="text-sm text-gray-600 mt-4"><span id="revenueChange" class="text-green-600 font-medium">0%</span> from average</p>
+                        </div>
+
+                        <div class="dashboard-card bg-white rounded-lg shadow-md p-6">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-gray-500 text-sm">Total Orders</p>
+                                    <h3 id="totalOrders" class="text-2xl font-bold text-gray-800 mt-1">0</h3>
+                                </div>
+                                <div class="bg-blue-100 p-3 rounded-full">
+                                    <i class="fas fa-shopping-cart text-blue-600 text-xl"></i>
+                                </div>
+                            </div>
+                            <p class="text-sm text-gray-600 mt-4"><span id="ordersChange" class="text-green-600 font-medium">0%</span> from average</p>
+                        </div>
+
+                        <div class="dashboard-card bg-white rounded-lg shadow-md p-6">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-gray-500 text-sm">Average Order Value</p>
+                                    <h3 id="avgOrderValue" class="text-2xl font-bold text-gray-800 mt-1">₹0</h3>
+                                </div>
+                                <div class="bg-purple-100 p-3 rounded-full">
+                                    <i class="fas fa-chart-pie text-purple-600 text-xl"></i>
+                                </div>
+                            </div>
+                            <p class="text-sm text-gray-600 mt-4"><span id="aovChange" class="text-green-600 font-medium">0%</span> from average</p>
+                        </div>
+
+                        <div class="dashboard-card bg-white rounded-lg shadow-md p-6">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-gray-500 text-sm">Total Tax</p>
+                                    <h3 id="totalTax" class="text-2xl font-bold text-gray-800 mt-1">₹0</h3>
+                                </div>
+                                <div class="bg-red-100 p-3 rounded-full">
+                                    <i class="fas fa-file-invoice-dollar text-red-600 text-xl"></i>
+                                </div>
+                            </div>
+                            <p class="text-sm text-gray-600 mt-4"><span id="taxChange" class="text-green-600 font-medium">0%</span> from average</p>
+                        </div>
+                    </div>
+
+                    <!-- Charts Section -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                        <!-- Revenue by Date Chart -->
+                        <div class="bg-white rounded-lg shadow-md p-6">
+                            <div class="flex justify-between items-center mb-6">
+                                <h2 class="text-lg font-bold text-gray-800">Revenue Trend</h2>
+                                <div class="flex space-x-2">
+                                    <select id="chartPeriod" class="border rounded-lg px-3 py-1 text-sm">
+                                        <option value="daily">Daily</option>
+                                        <option value="weekly">Weekly</option>
+                                        <option value="monthly">Monthly</option>
+                                    </select>
+                                    <button id="resetChart" class="px-3 py-1 border rounded-lg text-sm hover:bg-gray-50">
+                                        <i class="fas fa-redo-alt"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="chart-container">
+                                <canvas id="revenueChart"></canvas>
+                                <div id="noRevenueChart" class="no-data hidden">
+                                    <div class="text-center">
+                                        <i class="fas fa-chart-line text-4xl mb-2 text-gray-300"></i>
+                                        <p>No revenue data available</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Top Parties Chart -->
+                        <div class="bg-white rounded-lg shadow-md p-6">
+                            <h2 class="text-lg font-bold text-gray-800 mb-6">Top 5 Customers by Revenue</h2>
+                            <div class="chart-container">
+                                <canvas id="partiesChart"></canvas>
+                                <div id="noPartiesChart" class="no-data hidden">
+                                    <div class="text-center">
+                                        <i class="fas fa-users text-4xl mb-2 text-gray-300"></i>
+                                        <p>No customer data available</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- GST Breakdown Chart -->
+                        <div class="bg-white rounded-lg shadow-md p-6">
+                            <h2 class="text-lg font-bold text-gray-800 mb-6">GST Rate Distribution</h2>
+                            <div class="chart-container">
+                                <canvas id="gstChart"></canvas>
+                                <div id="noGstChart" class="no-data hidden">
+                                    <div class="text-center">
+                                        <i class="fas fa-percentage text-4xl mb-2 text-gray-300"></i>
+                                        <p>No GST data available</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Product Performance Chart -->
+                        <div class="bg-white rounded-lg shadow-md p-6">
+                            <h2 class="text-lg font-bold text-gray-800 mb-6">Top Products by Quantity Sold</h2>
+                            <div class="chart-container">
+                                <canvas id="productsChart"></canvas>
+                                <div id="noProductsChart" class="no-data hidden">
+                                    <div class="text-center">
+                                        <i class="fas fa-boxes text-4xl mb-2 text-gray-300"></i>
+                                        <p>No product data available</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Data Table Section -->
+                    <div class="bg-white rounded-lg shadow-md overflow-hidden">
+                        <div class="px-6 py-4 border-b flex justify-between items-center">
+                            <h2 class="text-lg font-bold text-gray-800">Sales Data <span id="recordCount" class="text-sm font-normal text-gray-500">(0 records)</span></h2>
+                            <div class="flex space-x-2">
+                                <div class="relative">
+                                    <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                                    <input type="text" id="tableSearch" placeholder="Search..." class="pl-10 pr-4 py-2 border rounded-lg">
+                                </div>
+                                <button id="exportData" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700">
+                                    <i class="fas fa-download mr-2"></i>Export
+                                </button>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200" id="dataTable">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">S.No</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Party Name</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Vch Type</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item Name</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Qty</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rate</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Value</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">GST %</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Grand Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tableBody" class="bg-white divide-y divide-gray-200">
+                                    <tr id="noDataRow">
+                                        <td colspan="10" class="px-6 py-12 text-center">
+                                            <i class="fas fa-database text-4xl text-gray-300 mb-2"></i>
+                                            <p class="text-gray-500">No data available. Please upload an Excel file to begin analysis.</p>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="px-6 py-4 border-t flex justify-between items-center">
+                            <div class="text-sm text-gray-500" id="tableInfo">Showing 0 to 0 of 0 entries</div>
+                            <div class="flex space-x-2" id="pagination">
+                                <!-- Pagination will be generated by JavaScript -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Import Data Page -->
+            <div id="importPage" class="page">
+                <div class="bg-white rounded-lg shadow-md p-6">
+                    <h2 class="text-xl font-bold text-gray-800 mb-6">Import Data</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div>
+                            <h3 class="text-lg font-semibold text-gray-700 mb-4">Upload Excel File</h3>
+                            <div class="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center">
+                                <i class="fas fa-file-excel text-4xl text-green-500 mb-4"></i>
+                                <p class="text-gray-600 mb-4">Drag and drop your Excel file here or click to browse</p>
+                                <input type="file" id="importFileInput" accept=".xlsx,.xls,.csv">
+                                <label for="importFileInput" class="file-upload-label">
+                                    <i class="fas fa-upload mr-2"></i>Browse Files
+                                </label>
+                                <p class="text-sm text-gray-500 mt-4">Supported formats: .xlsx, .xls, .csv</p>
+                            </div>
+                            <div id="importStatus" class="mt-4 text-sm"></div>
+                        </div>
+                        
+                        <div>
+                            <h3 class="text-lg font-semibold text-gray-700 mb-4">Import Instructions</h3>
+                            <div class="bg-blue-50 p-4 rounded-lg mb-6">
+                                <h4 class="font-medium text-blue-800 mb-2">Required Columns:</h4>
+                                <ul class="text-sm text-blue-700 list-disc pl-5 space-y-1">
+                                    <li>Date (YYYY-MM-DD format)</li>
+                                    <li>Party Name</li>
+                                    <li>Vch Type (any voucher type - Sales, Purchase, Return, etc.)</li>
+                                    <li>Item Name</li>
+                                    <li>Qty (Quantity)</li>
+                                    <li>Rate</li>
+                                    <li>Value (Qty × Rate)</li>
+                                    <li>GST Rate %</li>
+                                    <li>Grand Total</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="bg-gray-50 p-4 rounded-lg">
+                                <h4 class="font-medium text-gray-800 mb-2">Tips for Best Results:</h4>
+                                <ul class="text-sm text-gray-600 list-disc pl-5 space-y-1">
+                                    <li>Ensure data is in a tabular format</li>
+                                    <li>First row should contain column headers</li>
+                                    <li>Remove any merged cells</li>
+                                    <li>Clean data before importing</li>
+                                    <li>Save file as .xlsx for best compatibility</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="mt-6">
+                                <button id="generateSampleBtn" class="w-full px-4 py-3 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 font-medium">
+                                    <i class="fas fa-magic mr-2"></i>Generate Sample Data for Testing
+                                </button>
+                                <p class="text-xs text-gray-500 mt-2 text-center">This will create sample data to test the dashboard functionality</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Advanced Filters Page -->
+            <div id="filtersPage" class="page">
+                <div class="bg-white rounded-lg shadow-md p-6">
+                    <h2 class="text-xl font-bold text-gray-800 mb-6">Advanced Filters</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
+                            <div class="flex space-x-2">
+                                <input type="date" id="startDate" class="border rounded-lg px-3 py-2 w-full">
+                                <input type="date" id="endDate" class="border rounded-lg px-3 py-2 w-full">
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Party Name</label>
+                            <select id="partyFilter" class="border rounded-lg px-3 py-2 w-full">
+                                <option value="">All Parties</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Voucher Type</label>
+                            <select id="voucherFilter" class="border rounded-lg px-3 py-2 w-full">
+                                <option value="">All Types</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Product Name</label>
+                            <select id="productFilter" class="border rounded-lg px-3 py-2 w-full">
+                                <option value="">All Products</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">GST Rate</label>
+                            <select id="gstFilter" class="border rounded-lg px-3 py-2 w-full">
+                                <option value="">All GST Rates</option>
+                                <option value="0">0%</option>
+                                <option value="5">5%</option>
+                                <option value="12">12%</option>
+                                <option value="18">18%</option>
+                                <option value="28">28%</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Minimum Amount</label>
+                            <input type="number" id="minAmount" placeholder="₹0" class="border rounded-lg px-3 py-2 w-full">
+                        </div>
+                    </div>
+                    
+                    <div class="flex justify-end space-x-3">
+                        <button id="applyFilters" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                            <i class="fas fa-filter mr-2"></i>Apply Filters
+                        </button>
+                        <button id="clearAllFilters" class="px-6 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300">
+                            <i class="fas fa-times mr-2"></i>Clear All
+                        </button>
+                    </div>
+                    
+                    <div class="mt-8">
+                        <h3 class="text-lg font-semibold text-gray-700 mb-4">Active Filters</h3>
+                        <div id="activeFilters" class="flex flex-wrap gap-2">
+                            <div class="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm">
+                                No active filters
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings Page -->
+            <div id="settingsPage" class="page">
+                <div class="bg-white rounded-lg shadow-md p-6">
+                    <h2 class="text-xl font-bold text-gray-800 mb-6">Settings</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div>
+                            <h3 class="text-lg font-semibold text-gray-700 mb-4">Dashboard Settings</h3>
+                            <div class="space-y-4">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-gray-700">Auto-refresh data</span>
+                                    <label class="relative inline-flex items-center cursor-pointer">
+                                        <input type="checkbox" id="autoRefresh" class="sr-only peer">
+                                        <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                                    </label>
+                                </div>
+                                
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Rows per page</label>
+                                    <select id="rowsPerPage" class="border rounded-lg px-3 py-2 w-full">
+                                        <option value="10">10</option>
+                                        <option value="25">25</option>
+                                        <option value="50">50</option>
+                                        <option value="100">100</option>
+                                    </select>
+                                </div>
+                                
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Default currency</label>
+                                    <select id="defaultCurrency" class="border rounded-lg px-3 py-2 w-full">
+                                        <option value="₹">Indian Rupee (₹)</option>
+                                        <option value="$">US Dollar ($)</option>
+                                        <option value="€">Euro (€)</option>
+                                        <option value="£">British Pound (£)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <h3 class="text-lg font-semibold text-gray-700 mb-4">Data Management</h3>
+                            <div class="space-y-4">
+                                <div>
+                                    <button id="clearAllData" class="w-full px-4 py-3 bg-red-100 text-red-700 rounded-lg hover:bg-red-200 font-medium">
+                                        <i class="fas fa-trash-alt mr-2"></i>Clear All Data
+                                    </button>
+                                    <p class="text-xs text-gray-500 mt-2">This will remove all loaded data from the dashboard</p>
+                                </div>
+                                
+                                <div>
+                                    <button id="downloadTemplate" class="w-full px-4 py-3 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 font-medium">
+                                        <i class="fas fa-download mr-2"></i>Download Excel Template
+                                    </button>
+                                    <p class="text-xs text-gray-500 mt-2">Get a pre-formatted Excel template for data entry</p>
+                                </div>
+                                
+                                <div>
+                                    <button id="backupData" class="w-full px-4 py-3 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 font-medium">
+                                        <i class="fas fa-save mr-2"></i>Backup Current Data
+                                    </button>
+                                    <p class="text-xs text-gray-500 mt-2">Export current data as a JSON file</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-8 pt-6 border-t">
+                        <h3 class="text-lg font-semibold text-gray-700 mb-4">System Information</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                            <div class="bg-gray-50 p-3 rounded">
+                                <span class="text-gray-500">Data Records:</span>
+                                <span id="sysRecords" class="font-medium ml-2">0</span>
+                            </div>
+                            <div class="bg-gray-50 p-3 rounded">
+                                <span class="text-gray-500">Last Updated:</span>
+                                <span id="sysLastUpdated" class="font-medium ml-2">Never</span>
+                            </div>
+                            <div class="bg-gray-50 p-3 rounded">
+                                <span class="text-gray-500">Version:</span>
+                                <span class="font-medium ml-2">1.0.0</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-gray-800 text-white py-6 mt-8">
+        <div class="container mx-auto px-4">
+            <div class="flex flex-col md:flex-row justify-between items-center">
+                <div class="mb-4 md:mb-0">
+                    <h3 class="text-xl font-bold">Sales Analytics Dashboard</h3>
+                    <p class="text-gray-400 mt-1">Upload Excel files for instant sales insights</p>
+                </div>
+                <div class="flex space-x-6">
+                    <a href="#" class="text-gray-400 hover:text-white">Privacy Policy</a>
+                    <a href="#" class="text-gray-400 hover:text-white">Terms of Service</a>
+                    <a href="#" class="text-gray-400 hover:text-white">Contact</a>
+                </div>
+            </div>
+            <div class="mt-6 text-center text-gray-400 text-sm">
+                &copy; 2023 Sales Analytics Dashboard. No data is stored on our servers.
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Global variables
+        let currentData = [];
+        let filteredData = [];
+        let currentPage = 1;
+        let rowsPerPage = 10;
+        let charts = {};
+        let currencySymbol = "₹";
+        let allVoucherTypes = [];
+        
+        // Initialize the dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log("Dashboard initialized");
+            initDashboard();
+        });
+        
+        function initDashboard() {
+            setupEventListeners();
+            showNoDataState();
+        }
+        
+        function setupEventListeners() {
+            // File upload handling
+            document.getElementById('fileInput').addEventListener('change', handleFileUpload);
+            document.getElementById('importFileInput').addEventListener('change', handleFileUpload);
+            
+            // Sample data buttons
+            document.getElementById('loadSampleData').addEventListener('click', generateSampleData);
+            document.getElementById('generateSampleBtn').addEventListener('click', generateSampleData);
+            
+            // Navigation
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const page = this.getAttribute('data-page');
+                    showPage(page);
+                    
+                    // Update active nav item
+                    document.querySelectorAll('.nav-item').forEach(nav => {
+                        nav.classList.remove('text-blue-600', 'bg-blue-50', 'border-r-4', 'border-blue-600');
+                        nav.classList.add('text-gray-700', 'hover:bg-gray-100', 'hover:text-blue-600');
+                    });
+                    this.classList.remove('text-gray-700', 'hover:bg-gray-100', 'hover:text-blue-600');
+                    this.classList.add('text-blue-600', 'bg-blue-50', 'border-r-4', 'border-blue-600');
+                });
+            });
+            
+            // Table search
+            document.getElementById('tableSearch').addEventListener('input', filterTable);
+            
+            // Chart period change
+            document.getElementById('chartPeriod').addEventListener('change', function() {
+                if (filteredData.length > 0) {
+                    renderCharts();
+                }
+            });
+            
+            // Reset chart button
+            document.getElementById('resetChart').addEventListener('click', function() {
+                document.getElementById('chartPeriod').value = 'daily';
+                if (filteredData.length > 0) {
+                    renderCharts();
+                }
+            });
+            
+            // Clear filters button
+            document.querySelector('.clear-filters-btn').addEventListener('click', clearAllFilters);
+            
+            // Time filter buttons
+            document.querySelectorAll('.time-filter-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const period = this.getAttribute('data-period');
+                    applyTimeFilter(period);
+                });
+            });
+            
+            // Export button
+            document.getElementById('exportData').addEventListener('click', exportData);
+            
+            // Advanced filters
+            document.getElementById('applyFilters').addEventListener('click', applyAdvancedFilters);
+            document.getElementById('clearAllFilters').addEventListener('click', clearAllFilters);
+            
+            // Settings
+            document.getElementById('rowsPerPage').addEventListener('change', function() {
+                rowsPerPage = parseInt(this.value);
+                if (filteredData.length > 0) {
+                    currentPage = 1;
+                    renderTable();
+                }
+            });
+            
+            document.getElementById('clearAllData').addEventListener('click', function() {
+                if (confirm("Are you sure you want to clear all data? This action cannot be undone.")) {
+                    clearAllData();
+                }
+            });
+            
+            document.getElementById('downloadTemplate').addEventListener('click', downloadTemplate);
+            document.getElementById('backupData').addEventListener('click', backupData);
+            
+            console.log("Event listeners setup complete");
+        }
+        
+        function showPage(pageName) {
+            // Hide all pages
+            document.querySelectorAll('.page').forEach(page => {
+                page.classList.remove('active');
+            });
+            
+            // Show selected page
+            document.getElementById(pageName + 'Page').classList.add('active');
+        }
+        
+        function showNoDataState() {
+            document.getElementById('kpiSection').classList.add('hidden');
+            document.getElementById('uploadSection').classList.remove('hidden');
+            document.getElementById('noDataRow').classList.remove('hidden');
+            document.getElementById('recordCount').textContent = "(0 records)";
+            document.getElementById('dataStatus').innerHTML = '<i class="fas fa-database mr-1"></i> No Data Loaded';
+            document.getElementById('dataStatus').className = "text-sm font-medium px-3 py-1 rounded-full bg-yellow-100 text-yellow-800";
+            
+            // Hide all charts
+            hideAllCharts();
+        }
+        
+        function hideAllCharts() {
+            // Destroy any existing charts
+            Object.values(charts).forEach(chart => {
+                if (chart) chart.destroy();
+            });
+            
+            // Show no data messages
+            document.getElementById('noRevenueChart').classList.remove('hidden');
+            document.getElementById('noPartiesChart').classList.remove('hidden');
+            document.getElementById('noGstChart').classList.remove('hidden');
+            document.getElementById('noProductsChart').classList.remove('hidden');
+        }
+        
+        function showDataState() {
+            document.getElementById('kpiSection').classList.remove('hidden');
+            document.getElementById('noDataRow').classList.add('hidden');
+            document.getElementById('dataStatus').innerHTML = `<i class="fas fa-database mr-1"></i> ${filteredData.length} Records Loaded`;
+            document.getElementById('dataStatus').className = "text-sm font-medium px-3 py-1 rounded-full bg-green-100 text-green-800";
+            document.getElementById('recordCount').textContent = `(${filteredData.length} records)`;
+            
+            // Hide no data messages for charts
+            document.getElementById('noRevenueChart').classList.add('hidden');
+            document.getElementById('noPartiesChart').classList.add('hidden');
+            document.getElementById('noGstChart').classList.add('hidden');
+            document.getElementById('noProductsChart').classList.add('hidden');
+        }
+        
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) {
+                console.log("No file selected");
+                return;
+            }
+            
+            const fileName = file.name;
+            const fileExtension = fileName.split('.').pop().toLowerCase();
+            console.log("Processing file:", fileName, "Extension:", fileExtension);
+            
+            // Show loading state
+            let statusElement;
+            if (event.target.id === 'importFileInput') {
+                statusElement = document.getElementById('importStatus');
+            } else {
+                statusElement = document.getElementById('uploadStatus');
+            }
+            
+            statusElement.innerHTML = `<p class="text-blue-600"><span class="loading"></span>Processing ${fileName}...</p>`;
+            statusElement.classList.remove('hidden');
+            
+            // Process the file
+            const reader = new FileReader();
+            
+            if (fileExtension === 'csv') {
+                reader.readAsText(file);
+            } else {
+                reader.readAsArrayBuffer(file);
+            }
+            
+            reader.onload = function(e) {
+                try {
+                    console.log("File read successfully");
+                    let data = [];
+                    
+                    if (fileExtension === 'csv') {
+                        console.log("Parsing CSV file");
+                        data = parseCSV(e.target.result);
+                    } else {
+                        console.log("Parsing Excel file");
+                        data = parseExcel(e.target.result);
+                    }
+                    
+                    console.log("Raw data parsed:", data.length, "rows");
+                    
+                    if (data.length === 0) {
+                        throw new Error("No data found in file");
+                    }
+                    
+                    // Process and validate data
+                    const processedData = processUploadedData(data);
+                    console.log("Processed data:", processedData.length, "rows");
+                    
+                    if (processedData.length === 0) {
+                        throw new Error("No valid data found after processing");
+                    }
+                    
+                    // Update data
+                    currentData = processedData;
+                    filteredData = [...processedData];
+                    currentPage = 1;
+                    
+                    // Extract all unique voucher types from the data
+                    extractVoucherTypes();
+                    
+                    // Update UI
+                    updateKPIs();
+                    renderTable();
+                    renderCharts();
+                    updateFilters();
+                    updateSystemInfo();
+                    updateQuickFilters();
+                    showDataState();
+                    
+                    statusElement.innerHTML = `<p class="text-green-600"><i class="fas fa-check-circle mr-2"></i>Successfully loaded ${processedData.length} records from ${fileName}</p>`;
+                    
+                    // Show dashboard if on import page
+                    if (event.target.id === 'importFileInput') {
+                        showPage('dashboard');
+                    }
+                    
+                } catch (error) {
+                    console.error("Error processing file:", error);
+                    statusElement.innerHTML = `<p class="text-red-600"><i class="fas fa-exclamation-circle mr-2"></i>Error: ${error.message}</p>`;
+                }
+            };
+            
+            reader.onerror = function() {
+                console.error("Error reading file");
+                statusElement.innerHTML = `<p class="text-red-600"><i class="fas fa-exclamation-circle mr-2"></i>Error reading file. Please try again.</p>`;
+            };
+            
+            // Clear the file input
+            event.target.value = '';
+        }
+        
+        function parseCSV(csvText) {
+            console.log("Parsing CSV text");
+            const lines = csvText.split('\n');
+            if (lines.length < 2) {
+                console.warn("CSV file has less than 2 lines");
+                return [];
+            }
+            
+            const headers = lines[0].split(',').map(h => h.trim());
+            console.log("CSV headers:", headers);
+            const data = [];
+            
+            for (let i = 1; i < lines.length; i++) {
+                if (lines[i].trim() === '') continue;
+                
+                const values = lines[i].split(',').map(v => v.trim());
+                const row = {};
+                
+                headers.forEach((header, index) => {
+                    row[header] = values[index] || '';
+                });
+                
+                data.push(row);
+            }
+            
+            console.log("Parsed", data.length, "CSV rows");
+            return data;
+        }
+        
+        function parseExcel(arrayBuffer) {
+            console.log("Parsing Excel file");
+            try {
+                const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                const data = XLSX.utils.sheet_to_json(firstSheet);
+                console.log("Parsed", data.length, "Excel rows");
+                return data;
+            } catch (error) {
+                console.error("Error parsing Excel:", error);
+                throw new Error("Could not parse Excel file. Please check the file format.");
+            }
+        }
+        
+        function processUploadedData(rawData) {
+            console.log("Processing uploaded data");
+            const processedData = [];
+            
+            for (let i = 0; i < rawData.length; i++) {
+                const row = rawData[i];
+                try {
+                    // Create a standardized row object
+                    const rowLower = {};
+                    
+                    // Convert all keys to lowercase for case-insensitive matching
+                    Object.keys(row).forEach(key => {
+                        if (row[key] !== undefined && row[key] !== null) {
+                            rowLower[key.toLowerCase()] = row[key];
+                        }
+                    });
+                    
+                    // Get date - try multiple possible column names
+                    let date = '';
+                    const dateKeys = ['date', 'transaction date', 'date of transaction', 'invoice date', 'voucher date'];
+                    for (const key of dateKeys) {
+                        if (rowLower[key]) {
+                            date = rowLower[key];
+                            break;
+                        }
+                    }
+                    
+                    // Get party name
+                    let partyName = '';
+                    const partyKeys = ['party name', 'party', 'customer', 'customer name', 'client', 'client name'];
+                    for (const key of partyKeys) {
+                        if (rowLower[key]) {
+                            partyName = rowLower[key];
+                            break;
+                        }
+                    }
+                    
+                    // Get voucher type
+                    let vchType = '';
+                    const vchTypeKeys = ['vch type', 'voucher type', 'type', 'transaction type', 'voucher', 'document type'];
+                    for (const key of vchTypeKeys) {
+                        if (rowLower[key]) {
+                            vchType = rowLower[key];
+                            break;
+                        }
+                    }
+                    
+                    // If no voucher type found, default to 'Sales'
+                    if (!vchType || vchType.trim() === '') {
+                        vchType = 'Sales';
+                    }
+                    
+                    // Get item name
+                    let itemName = '';
+                    const itemKeys = ['item name', 'item', 'product', 'product name', 'description', 'item description'];
+                    for (const key of itemKeys) {
+                        if (rowLower[key]) {
+                            itemName = rowLower[key];
+                            break;
+                        }
+                    }
+                    
+                    // Get quantity
+                    let qty = 0;
+                    const qtyKeys = ['qty', 'quantity', 'qty.', 'qty:', 'units', 'quantity sold'];
+                    for (const key of qtyKeys) {
+                        if (rowLower[key] !== undefined && rowLower[key] !== null && rowLower[key] !== '') {
+                            qty = parseFloat(rowLower[key]) || 0;
+                            break;
+                        }
+                    }
+                    
+                    // Get rate
+                    let rate = 0;
+                    const rateKeys = ['rate', 'price', 'unit price', 'rate per unit', 'unit rate'];
+                    for (const key of rateKeys) {
+                        if (rowLower[key] !== undefined && rowLower[key] !== null && rowLower[key] !== '') {
+                            rate = parseFloat(rowLower[key]) || 0;
+                            break;
+                        }
+                    }
+                    
+                    // Get value
+                    let value = 0;
+                    const valueKeys = ['value', 'amount', 'total', 'total amount', 'amount before tax'];
+                    for (const key of valueKeys) {
+                        if (rowLower[key] !== undefined && rowLower[key] !== null && rowLower[key] !== '') {
+                            value = parseFloat(rowLower[key]) || 0;
+                            break;
+                        }
+                    }
+                    
+                    // If value not found, calculate it
+                    if (value === 0 && qty > 0 && rate > 0) {
+                        value = qty * rate;
+                    }
+                    
+                    // Get GST rate
+                    let gstRate = 0;
+                    const gstKeys = ['gst rate %', 'gst', 'gst rate', 'tax', 'tax rate', 'gst %'];
+                    for (const key of gstKeys) {
+                        if (rowLower[key] !== undefined && rowLower[key] !== null && rowLower[key] !== '') {
+                            const gstValue = parseFloat(rowLower[key]) || 0;
+                            gstRate = gstValue / 100;
+                            break;
+                        }
+                    }
+                    
+                    // Get grand total
+                    let grandTotal = 0;
+                    const totalKeys = ['grand total', 'total', 'total amount', 'net amount', 'amount after tax'];
+                    for (const key of totalKeys) {
+                        if (rowLower[key] !== undefined && rowLower[key] !== null && rowLower[key] !== '') {
+                            grandTotal = parseFloat(rowLower[key]) || 0;
+                            break;
+                        }
+                    }
+                    
+                    // If grand total not found, calculate it
+                    if (grandTotal === 0) {
+                        grandTotal = value * (1 + gstRate);
+                    }
+                    
+                    // Calculate tax amount
+                    const taxAmount = value * gstRate;
+                    
+                    // Get HSN code
+                    let hsnCode = '';
+                    const hsnKeys = ['hsn code', 'hsn', 'sac code', 'sac', 'hsn/sac'];
+                    for (const key of hsnKeys) {
+                        if (rowLower[key]) {
+                            hsnCode = rowLower[key];
+                            break;
+                        }
+                    }
+                    
+                    // Get discount
+                    let discount = 0;
+                    const discountKeys = ['discount', 'discount amount', 'disc.', 'disc'];
+                    for (const key of discountKeys) {
+                        if (rowLower[key] !== undefined && rowLower[key] !== null && rowLower[key] !== '') {
+                            discount = parseFloat(rowLower[key]) || 0;
+                            break;
+                        }
+                    }
+                    
+                    // Get voucher number
+                    let vchNo = i + 1;
+                    const vchNoKeys = ['vch no', 'voucher no', 'voucher number', 'invoice no', 'invoice number', 'bill no'];
+                    for (const key of vchNoKeys) {
+                        if (rowLower[key] !== undefined && rowLower[key] !== null && rowLower[key] !== '') {
+                            vchNo = parseInt(rowLower[key]) || i + 1;
+                            break;
+                        }
+                    }
+                    
+                    // Only add if we have essential data
+                    if (date && partyName && itemName && qty > 0) {
+                        processedData.push({
+                            sNo: i + 1,
+                            date: formatDate(date),
+                            partyName: partyName,
+                            vchType: vchType,
+                            vchNo: vchNo,
+                            itemName: itemName,
+                            hsnCode: hsnCode,
+                            qty: qty,
+                            rate: rate,
+                            value: value,
+                            gstRate: gstRate,
+                            cgst: taxAmount / 2,
+                            sgst: taxAmount / 2,
+                            igst: 0,
+                            taxAmount: taxAmount,
+                            discount: discount,
+                            grandTotal: grandTotal
+                        });
+                    }
+                } catch (error) {
+                    console.warn(`Skipping row ${i + 1}:`, error.message);
+                }
+            }
+            
+            console.log("Processed", processedData.length, "valid rows");
+            return processedData;
+        }
+        
+        function formatDate(dateString) {
+            if (!dateString) return '';
+            
+            // Try to parse various date formats
+            const date = new Date(dateString);
+            if (!isNaN(date.getTime())) {
+                return date.toISOString().split('T')[0]; // YYYY-MM-DD format
+            }
+            
+            // If date parsing fails, try to fix common formats
+            const parts = dateString.toString().split(/[/\-.]/);
+            if (parts.length === 3) {
+                // Try different orderings
+                const formats = [
+                    `${parts[2]}-${parts[1]}-${parts[0]}`, // DD/MM/YYYY -> YYYY-MM-DD
+                    `${parts[0]}-${parts[1]}-${parts[2]}`, // YYYY/MM/DD -> YYYY-MM-DD
+                    `${parts[1]}-${parts[0]}-${parts[2]}`  // MM/DD/YYYY -> YYYY-MM-DD
+                ];
+                
+                for (const format of formats) {
+                    const testDate = new Date(format);
+                    if (!isNaN(testDate.getTime())) {
+                        return testDate.toISOString().split('T')[0];
+                    }
+                }
+            }
+            
+            // If all parsing fails, return the original string
+            return dateString.toString();
+        }
+        
+        function extractVoucherTypes() {
+            if (currentData.length === 0) {
+                allVoucherTypes = [];
+                return;
+            }
+            
+            // Extract all unique voucher types
+            const voucherTypesSet = new Set();
+            currentData.forEach(item => {
+                if (item.vchType && item.vchType.trim() !== '') {
+                    voucherTypesSet.add(item.vchType.trim());
+                }
+            });
+            
+            allVoucherTypes = Array.from(voucherTypesSet).sort();
+            console.log("Extracted voucher types:", allVoucherTypes);
+        }
+        
+        function updateQuickFilters() {
+            const quickFiltersContainer = document.getElementById('quickFilters');
+            if (!quickFiltersContainer) return;
+            
+            // Clear existing filters except the clear button
+            const clearButton = quickFiltersContainer.querySelector('.clear-filters-btn');
+            quickFiltersContainer.innerHTML = '';
+            
+            // Add the clear button back
+            if (clearButton) {
+                quickFiltersContainer.appendChild(clearButton);
+            } else {
+                // If clear button doesn't exist, create it
+                const clearBtn = document.createElement('button');
+                clearBtn.className = 'clear-filters-btn w-full text-left px-3 py-2 rounded border bg-gray-100 hover:bg-gray-200 text-center';
+                clearBtn.innerHTML = '<i class="fas fa-times mr-2"></i>Clear All Filters';
+                clearBtn.addEventListener('click', clearAllFilters);
+                quickFiltersContainer.appendChild(clearBtn);
+            }
+            
+            // Add "Show All" button
+            const showAllBtn = document.createElement('button');
+            showAllBtn.className = 'filter-btn w-full text-left px-3 py-2 rounded border hover:bg-gray-100 mb-1';
+            showAllBtn.setAttribute('data-filter', 'all');
+            showAllBtn.setAttribute('data-value', 'all');
+            showAllBtn.innerHTML = '<i class="fas fa-eye mr-2"></i> Show All Records';
+            showAllBtn.addEventListener('click', function() {
+                filteredData = [...currentData];
+                currentPage = 1;
+                renderTable();
+                updateKPIs();
+                renderCharts();
+                
+                // Clear active filter highlights
+                document.querySelectorAll('.filter-btn').forEach(btn => {
+                    btn.classList.remove('active-filter');
+                });
+                this.classList.add('active-filter');
+            });
+            quickFiltersContainer.insertBefore(showAllBtn, quickFiltersContainer.firstChild);
+            
+            // Add voucher type filters
+            if (allVoucherTypes.length > 0) {
+                // Add section header
+                const header = document.createElement('div');
+                header.className = 'text-sm font-medium text-gray-700 mt-4 mb-2';
+                header.textContent = 'Voucher Types:';
+                quickFiltersContainer.insertBefore(header, quickFiltersContainer.firstChild);
+                
+                // Add each voucher type as a filter button
+                allVoucherTypes.forEach(voucherType => {
+                    const filterBtn = document.createElement('button');
+                    filterBtn.className = 'filter-btn w-full text-left px-3 py-2 rounded border hover:bg-gray-100 mb-1 flex items-center justify-between';
+                    filterBtn.setAttribute('data-filter', 'vchType');
+                    filterBtn.setAttribute('data-value', voucherType);
+                    
+                    // Create badge with count
+                    const count = currentData.filter(item => item.vchType === voucherType).length;
+                    const badge = document.createElement('span');
+                    badge.className = `voucher-badge bg-blue-100 text-blue-800 border border-blue-200`;
+                    badge.textContent = count;
+                    
+                    // Create content div
+                    const contentDiv = document.createElement('div');
+                    contentDiv.className = 'flex items-center';
+                    
+                    // Add voucher type text
+                    const textSpan = document.createElement('span');
+                    textSpan.textContent = voucherType;
+                    contentDiv.appendChild(textSpan);
+                    
+                    filterBtn.appendChild(contentDiv);
+                    filterBtn.appendChild(badge);
+                    
+                    // Add click event
+                    filterBtn.addEventListener('click', function() {
+                        const filter = this.getAttribute('data-filter');
+                        const value = this.getAttribute('data-value');
+                        applyQuickFilter(filter, value);
+                    });
+                    
+                    quickFiltersContainer.insertBefore(filterBtn, quickFiltersContainer.firstChild);
+                });
+            }
+        }
+        
+        function generateSampleData() {
+            console.log("Generating sample data");
+            // Create realistic sample data with various voucher types
+            const sampleData = [];
+            const parties = ["ABC Traders", "Shree Balaji Enterprises", "Mahadev Sales", "Om Sai Distributors", "Krishna Wholesalers", "Rajesh General Store", "Gupta Traders", "Jain Agencies", "Star Enterprises"];
+            const products = ["Product A", "Product B", "Product C", "Product D", "Product E", "Product F", "Product G", "Product H", "Product I", "Product J"];
+            const vchTypes = ["Sales", "Purchase", "Return", "Credit Note", "Y Sales", "M Sales"];
+            const gstRates = [0, 0.05, 0.12, 0.18, 0.28];
+            
+            // Generate 30 days of data
+            const startDate = new Date();
+            startDate.setDate(startDate.getDate() - 30);
+            
+            let id = 1;
+            for (let i = 0; i < 30; i++) {
+                const date = new Date(startDate);
+                date.setDate(startDate.getDate() + i);
+                const dateStr = date.toISOString().split('T')[0];
+                
+                // 1-3 transactions per day
+                const transactions = Math.floor(Math.random() * 3) + 1;
+                
+                for (let j = 0; j < transactions; j++) {
+                    const party = parties[Math.floor(Math.random() * parties.length)];
+                    const product = products[Math.floor(Math.random() * products.length)];
+                    const vchType = vchTypes[Math.floor(Math.random() * vchTypes.length)];
+                    const qty = Math.floor(Math.random() * 20) + 1;
+                    const rate = [50, 80, 100, 150, 200, 250, 500, 750, 1000, 2500][Math.floor(Math.random() * 10)];
+                    const value = qty * rate;
+                    const gstRate = gstRates[Math.floor(Math.random() * gstRates.length)];
+                    const taxAmount = value * gstRate;
+                    const discount = Math.random() > 0.7 ? Math.floor(value * 0.05) : 0;
+                    const grandTotal = value + taxAmount - discount;
+                    
+                    sampleData.push({
+                        sNo: id,
+                        date: dateStr,
+                        partyName: party,
+                        vchType: vchType,
+                        vchNo: id,
+                        itemName: product,
+                        hsnCode: ["8471", "8517", "8409", "7326", "8504", "3926", "2202", "6109", "3004", "8414"][Math.floor(Math.random() * 10)],
+                        qty: qty,
+                        rate: rate,
+                        value: value,
+                        gstRate: gstRate,
+                        cgst: taxAmount / 2,
+                        sgst: taxAmount / 2,
+                        igst: 0,
+                        taxAmount: taxAmount,
+                        discount: discount,
+                        grandTotal: grandTotal
+                    });
+                    
+                    id++;
+                }
+            }
+            
+            console.log("Generated", sampleData.length, "sample records");
+            
+            // Update data
+            currentData = sampleData;
+            filteredData = [...sampleData];
+            currentPage = 1;
+            
+            // Extract all unique voucher types from the data
+            extractVoucherTypes();
+            
+            // Update UI
+            updateKPIs();
+            renderTable();
+            renderCharts();
+            updateFilters();
+            updateSystemInfo();
+            updateQuickFilters();
+            showDataState();
+            
+            // Show success message
+            const statusElement = document.getElementById('uploadStatus');
+            statusElement.innerHTML = `<p class="text-green-600"><i class="fas fa-check-circle mr-2"></i>Generated ${sampleData.length} sample records with ${allVoucherTypes.length} different voucher types.</p>`;
+            statusElement.classList.remove('hidden');
+            
+            // Switch to dashboard
+            showPage('dashboard');
+        }
+        
+        function updateKPIs() {
+            console.log("Updating KPIs");
+            if (filteredData.length === 0) {
+                document.getElementById('totalRevenue').textContent = `${currencySymbol}0`;
+                document.getElementById('totalOrders').textContent = '0';
+                document.getElementById('avgOrderValue').textContent = `${currencySymbol}0`;
+                document.getElementById('totalTax').textContent = `${currencySymbol}0`;
+                return;
+            }
+            
+            // Calculate KPIs
+            const totalRevenue = filteredData.reduce((sum, item) => sum + item.grandTotal, 0);
+            const totalOrders = filteredData.length;
+            const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+            const totalTax = filteredData.reduce((sum, item) => sum + item.taxAmount, 0);
+            
+            // Calculate changes
+            const overallAvgRevenue = currentData.length > 0 ? 
+                currentData.reduce((sum, item) => sum + item.grandTotal, 0) / currentData.length : 0;
+            const revenueChange = overallAvgRevenue > 0 ? 
+                ((avgOrderValue - overallAvgRevenue) / overallAvgRevenue * 100).toFixed(1) : "0.0";
+            
+            // Update KPI cards
+            document.getElementById('totalRevenue').textContent = `${currencySymbol}${totalRevenue.toLocaleString('en-IN', {maximumFractionDigits: 0})}`;
+            document.getElementById('totalOrders').textContent = totalOrders.toLocaleString();
+            document.getElementById('avgOrderValue').textContent = `${currencySymbol}${avgOrderValue.toLocaleString('en-IN', {maximumFractionDigits: 0})}`;
+            document.getElementById('totalTax').textContent = `${currencySymbol}${totalTax.toLocaleString('en-IN', {maximumFractionDigits: 0})}`;
+            
+            // Update change indicators
+            document.getElementById('revenueChange').textContent = `${revenueChange}%`;
+            document.getElementById('revenueChange').className = parseFloat(revenueChange) >= 0 ? "text-green-600 font-medium" : "text-red-600 font-medium";
+            
+            // For demo, generate random changes for other KPIs
+            document.getElementById('ordersChange').textContent = `${(Math.random() * 15 - 5).toFixed(1)}%`;
+            document.getElementById('ordersChange').className = Math.random() > 0.5 ? "text-green-600 font-medium" : "text-red-600 font-medium";
+            
+            document.getElementById('aovChange').textContent = `${(Math.random() * 10 - 3).toFixed(1)}%`;
+            document.getElementById('aovChange').className = Math.random() > 0.5 ? "text-green-600 font-medium" : "text-red-600 font-medium";
+            
+            document.getElementById('taxChange').textContent = `${(Math.random() * 12 - 4).toFixed(1)}%`;
+            document.getElementById('taxChange').className = Math.random() > 0.5 ? "text-green-600 font-medium" : "text-red-600 font-medium";
+        }
+        
+        function renderTable() {
+            console.log("Rendering table with", filteredData.length, "records");
+            const tableBody = document.getElementById('tableBody');
+            
+            if (!tableBody) {
+                console.error("Table body not found");
+                return;
+            }
+            
+            if (filteredData.length === 0) {
+                tableBody.innerHTML = `
+                    <tr id="noDataRow">
+                        <td colspan="10" class="px-6 py-12 text-center">
+                            <i class="fas fa-database text-4xl text-gray-300 mb-2"></i>
+                            <p class="text-gray-500">No data available. Please upload an Excel file to begin analysis.</p>
+                        </td>
+                    </tr>
+                `;
+                
+                document.getElementById('tableInfo').textContent = `Showing 0 to 0 of 0 entries`;
+                document.getElementById('pagination').innerHTML = '';
+                return;
+            }
+            
+            const startIndex = (currentPage - 1) * rowsPerPage;
+            const endIndex = Math.min(startIndex + rowsPerPage, filteredData.length);
+            const pageData = filteredData.slice(startIndex, endIndex);
+            
+            // Clear existing rows
+            tableBody.innerHTML = '';
+            
+            // Add new rows
+            pageData.forEach(item => {
+                const row = document.createElement('tr');
+                
+                // Determine badge color based on voucher type
+                let badgeClass = 'px-2 py-1 text-xs rounded-full ';
+                if (item.vchType.includes('Sales')) {
+                    badgeClass += 'bg-green-100 text-green-800';
+                } else if (item.vchType.includes('Purchase')) {
+                    badgeClass += 'bg-blue-100 text-blue-800';
+                } else if (item.vchType.includes('Return')) {
+                    badgeClass += 'bg-red-100 text-red-800';
+                } else {
+                    badgeClass += 'bg-gray-100 text-gray-800';
+                }
+                
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${item.sNo}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${item.date}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">${item.partyName}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="${badgeClass}">${item.vchType}</span>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${item.itemName}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${item.qty}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${currencySymbol}${item.rate}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${currencySymbol}${item.value.toFixed(2)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${(item.gstRate * 100).toFixed(0)}%</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${currencySymbol}${item.grandTotal.toFixed(2)}</td>
+                `;
+                tableBody.appendChild(row);
+            });
+            
+            // Update table info and pagination
+            updateTableInfo();
+            renderPagination();
+        }
+        
+        function updateTableInfo() {
+            if (filteredData.length === 0) {
+                document.getElementById('tableInfo').textContent = `Showing 0 to 0 of 0 entries`;
+                return;
+            }
+            
+            const startIndex = (currentPage - 1) * rowsPerPage + 1;
+            const endIndex = Math.min(currentPage * rowsPerPage, filteredData.length);
+            const total = filteredData.length;
+            
+            document.getElementById('tableInfo').textContent = `Showing ${startIndex} to ${endIndex} of ${total} entries`;
+        }
+        
+        function renderPagination() {
+            if (filteredData.length === 0) {
+                document.getElementById('pagination').innerHTML = '';
+                return;
+            }
+            
+            const totalPages = Math.ceil(filteredData.length / rowsPerPage);
+            const paginationContainer = document.getElementById('pagination');
+            
+            if (!paginationContainer) return;
+            
+            // Clear existing pagination
+            paginationContainer.innerHTML = '';
+            
+            // Previous button
+            const prevButton = document.createElement('button');
+            prevButton.innerHTML = '<i class="fas fa-chevron-left"></i>';
+            prevButton.className = `px-3 py-1 border rounded ${currentPage === 1 ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-white text-gray-700 hover:bg-gray-50'}`;
+            prevButton.disabled = currentPage === 1;
+            prevButton.addEventListener('click', () => {
+                if (currentPage > 1) {
+                    currentPage--;
+                    renderTable();
+                }
+            });
+            paginationContainer.appendChild(prevButton);
+            
+            // Page numbers
+            const maxVisiblePages = 5;
+            let startPage = Math.max(1, currentPage - Math.floor(maxVisiblePages / 2));
+            let endPage = Math.min(totalPages, startPage + maxVisiblePages - 1);
+            
+            if (endPage - startPage + 1 < maxVisiblePages) {
+                startPage = Math.max(1, endPage - maxVisiblePages + 1);
+            }
+            
+            for (let i = startPage; i <= endPage; i++) {
+                const pageButton = document.createElement('button');
+                pageButton.textContent = i;
+                pageButton.className = `px-3 py-1 border rounded ${i === currentPage ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`;
+                pageButton.addEventListener('click', () => {
+                    currentPage = i;
+                    renderTable();
+                });
+                paginationContainer.appendChild(pageButton);
+            }
+            
+            // Next button
+            const nextButton = document.createElement('button');
+            nextButton.innerHTML = '<i class="fas fa-chevron-right"></i>';
+            nextButton.className = `px-3 py-1 border rounded ${currentPage === totalPages ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-white text-gray-700 hover:bg-gray-50'}`;
+            nextButton.disabled = currentPage === totalPages;
+            nextButton.addEventListener('click', () => {
+                if (currentPage < totalPages) {
+                    currentPage++;
+                    renderTable();
+                }
+            });
+            paginationContainer.appendChild(nextButton);
+        }
+        
+        function filterTable() {
+            const searchTerm = document.getElementById('tableSearch').value.toLowerCase();
+            
+            if (!searchTerm) {
+                filteredData = [...currentData];
+            } else {
+                filteredData = currentData.filter(item => 
+                    (item.partyName && item.partyName.toLowerCase().includes(searchTerm)) ||
+                    (item.itemName && item.itemName.toLowerCase().includes(searchTerm)) ||
+                    (item.vchType && item.vchType.toLowerCase().includes(searchTerm)) ||
+                    (item.date && item.date.includes(searchTerm))
+                );
+            }
+            
+            currentPage = 1;
+            renderTable();
+            updateKPIs();
+            renderCharts();
+        }
+        
+        function applyQuickFilter(filterType, filterValue) {
+            // Clear all active filter highlights
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('active-filter');
+            });
+            
+            // Highlight the clicked filter
+            event.target.classList.add('active-filter');
+            
+            switch(filterType) {
+                case 'vchType':
+                    filteredData = currentData.filter(item => item.vchType === filterValue);
+                    break;
+                default:
+                    filteredData = [...currentData];
+            }
+            
+            currentPage = 1;
+            renderTable();
+            updateKPIs();
+            renderCharts();
+        }
+        
+        function applyTimeFilter(period) {
+            // Clear all active time filter highlights
+            document.querySelectorAll('.time-filter-btn').forEach(btn => {
+                btn.classList.remove('active-filter');
+            });
+            
+            // Highlight the clicked filter
+            event.target.classList.add('active-filter');
+            
+            // Update chart period selector
+            document.getElementById('chartPeriod').value = period;
+            
+            // Re-render charts with new period
+            if (filteredData.length > 0) {
+                renderCharts();
+            }
+        }
+        
+        function applyAdvancedFilters() {
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            const party = document.getElementById('partyFilter').value;
+            const voucher = document.getElementById('voucherFilter').value;
+            const product = document.getElementById('productFilter').value;
+            const gst = document.getElementById('gstFilter').value;
+            const minAmount = parseFloat(document.getElementById('minAmount').value) || 0;
+            
+            let activeFilters = [];
+            
+            filteredData = currentData.filter(item => {
+                let pass = true;
+                
+                // Date filter
+                if (startDate && item.date < startDate) pass = false;
+                if (endDate && item.date > endDate) pass = false;
+                
+                // Party filter
+                if (party && item.partyName !== party) pass = false;
+                
+                // Voucher filter
+                if (voucher && item.vchType !== voucher) pass = false;
+                
+                // Product filter
+                if (product && item.itemName !== product) pass = false;
+                
+                // GST filter
+                if (gst && (item.gstRate * 100) !== parseInt(gst)) pass = false;
+                
+                // Amount filter
+                if (minAmount > 0 && item.grandTotal < minAmount) pass = false;
+                
+                return pass;
+            });
+            
+            // Update active filters display
+            if (startDate) activeFilters.push(`From: ${startDate}`);
+            if (endDate) activeFilters.push(`To: ${endDate}`);
+            if (party) activeFilters.push(`Party: ${party}`);
+            if (voucher) activeFilters.push(`Type: ${voucher}`);
+            if (product) activeFilters.push(`Product: ${product}`);
+            if (gst) activeFilters.push(`GST: ${gst}%`);
+            if (minAmount > 0) activeFilters.push(`Min: ${currencySymbol}${minAmount}`);
+            
+            const activeFiltersContainer = document.getElementById('activeFilters');
+            activeFiltersContainer.innerHTML = '';
+            
+            if (activeFilters.length === 0) {
+                activeFiltersContainer.innerHTML = '<div class="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm">No active filters</div>';
+            } else {
+                activeFilters.forEach(filter => {
+                    const filterBadge = document.createElement('div');
+                    filterBadge.className = 'px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm';
+                    filterBadge.textContent = filter;
+                    activeFiltersContainer.appendChild(filterBadge);
+                });
+            }
+            
+            currentPage = 1;
+            renderTable();
+            updateKPIs();
+            renderCharts();
+        }
+        
+        function clearAllFilters() {
+            // Reset all filter inputs
+            document.getElementById('startDate').value = '';
+            document.getElementById('endDate').value = '';
+            document.getElementById('partyFilter').value = '';
+            document.getElementById('voucherFilter').value = '';
+            document.getElementById('productFilter').value = '';
+            document.getElementById('gstFilter').value = '';
+            document.getElementById('minAmount').value = '';
+            document.getElementById('tableSearch').value = '';
+            
+            // Clear filter highlights
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('active-filter');
+            });
+            
+            document.querySelectorAll('.time-filter-btn').forEach(btn => {
+                btn.classList.remove('active-filter');
+            });
+            
+            // Reset chart period
+            document.getElementById('chartPeriod').value = 'daily';
+            
+            // Clear active filters display
+            document.getElementById('activeFilters').innerHTML = '<div class="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm">No active filters</div>';
+            
+            // Reset data
+            filteredData = [...currentData];
+            currentPage = 1;
+            
+            // Update UI
+            renderTable();
+            updateKPIs();
+            renderCharts();
+        }
+        
+        function clearAllData() {
+            currentData = [];
+            filteredData = [];
+            currentPage = 1;
+            
+            showNoDataState();
+            clearAllFilters();
+            updateSystemInfo();
+            
+            // Show message
+            alert("All data has been cleared. Please upload a new Excel file to continue.");
+        }
+        
+        function renderCharts() {
+            if (filteredData.length === 0) {
+                hideAllCharts();
+                return;
+            }
+            
+            // Destroy existing charts
+            Object.values(charts).forEach(chart => {
+                if (chart) chart.destroy();
+            });
+            
+            // Get chart period
+            const period = document.getElementById('chartPeriod').value;
+            
+            // Revenue Trend Chart
+            const revenueCtx = document.getElementById('revenueChart').getContext('2d');
+            
+            // Group data by period
+            const revenueByPeriod = {};
+            filteredData.forEach(item => {
+                const date = new Date(item.date);
+                let periodKey;
+                
+                switch(period) {
+                    case 'weekly':
+                        // Get week number
+                        const firstDayOfYear = new Date(date.getFullYear(), 0, 1);
+                        const pastDaysOfYear = (date - firstDayOfYear) / 86400000;
+                        const weekNumber = Math.ceil((pastDaysOfYear + firstDayOfYear.getDay() + 1) / 7);
+                        periodKey = `Week ${weekNumber}, ${date.getFullYear()}`;
+                        break;
+                    case 'monthly':
+                        periodKey = `${date.toLocaleString('default', { month: 'short' })} ${date.getFullYear()}`;
+                        break;
+                    case 'daily':
+                    default:
+                        periodKey = item.date;
+                        break;
+                }
+                
+                if (!revenueByPeriod[periodKey]) {
+                    revenueByPeriod[periodKey] = 0;
+                }
+                revenueByPeriod[periodKey] += item.grandTotal;
+            });
+            
+            // Sort periods
+            let periods, revenues;
+            if (period === 'daily') {
+                // Sort dates chronologically
+                periods = Object.keys(revenueByPeriod).sort();
+            } else {
+                // For weekly/monthly, just take all periods
+                periods = Object.keys(revenueByPeriod);
+            }
+            
+            revenues = periods.map(p => revenueByPeriod[p]);
+            
+            charts.revenueChart = new Chart(revenueCtx, {
+                type: 'line',
+                data: {
+                    labels: periods,
+                    datasets: [{
+                        label: `Revenue (${currencySymbol})`,
+                        data: revenues,
+                        borderColor: 'rgb(59, 130, 246)',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return currencySymbol + value.toLocaleString('en-IN', {maximumFractionDigits: 0});
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            
+            // Top Parties Chart
+            const partiesCtx = document.getElementById('partiesChart').getContext('2d');
+            
+            // Group data by party
+            const revenueByParty = {};
+            filteredData.forEach(item => {
+                const party = item.partyName;
+                if (!revenueByParty[party]) {
+                    revenueByParty[party] = 0;
+                }
+                revenueByParty[party] += item.grandTotal;
+            });
+            
+            // Sort parties by revenue and get top 5
+            const sortedParties = Object.entries(revenueByParty)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5);
+            
+            const partyNames = sortedParties.map(item => item[0]);
+            const partyRevenues = sortedParties.map(item => item[1]);
+            
+            charts.partiesChart = new Chart(partiesCtx, {
+                type: 'bar',
+                data: {
+                    labels: partyNames,
+                    datasets: [{
+                        label: `Revenue (${currencySymbol})`,
+                        data: partyRevenues,
+                        backgroundColor: [
+                            'rgba(59, 130, 246, 0.7)',
+                            'rgba(16, 185, 129, 0.7)',
+                            'rgba(245, 158, 11, 0.7)',
+                            'rgba(239, 68, 68, 0.7)',
+                            'rgba(139, 92, 246, 0.7)'
+                        ],
+                        borderColor: [
+                            'rgb(59, 130, 246)',
+                            'rgb(16, 185, 129)',
+                            'rgb(245, 158, 11)',
+                            'rgb(239, 68, 68)',
+                            'rgb(139, 92, 246)'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return currencySymbol + value.toLocaleString('en-IN', {maximumFractionDigits: 0});
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            
+            // GST Distribution Chart
+            const gstCtx = document.getElementById('gstChart').getContext('2d');
+            
+            // Group data by GST rate
+            const revenueByGST = {};
+            filteredData.forEach(item => {
+                const gstRate = `${(item.gstRate * 100).toFixed(0)}%`;
+                if (!revenueByGST[gstRate]) {
+                    revenueByGST[gstRate] = 0;
+                }
+                revenueByGST[gstRate] += item.grandTotal;
+            });
+            
+            const gstRates = Object.keys(revenueByGST);
+            const gstRevenues = Object.values(revenueByGST);
+            
+            charts.gstChart = new Chart(gstCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: gstRates,
+                    datasets: [{
+                        data: gstRevenues,
+                        backgroundColor: [
+                            'rgba(59, 130, 246, 0.7)',
+                            'rgba(16, 185, 129, 0.7)',
+                            'rgba(245, 158, 11, 0.7)',
+                            'rgba(239, 68, 68, 0.7)',
+                            'rgba(139, 92, 246, 0.7)'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right'
+                        }
+                    }
+                }
+            });
+            
+            // Products Chart
+            const productsCtx = document.getElementById('productsChart').getContext('2d');
+            
+            // Group data by product
+            const qtyByProduct = {};
+            filteredData.forEach(item => {
+                const product = item.itemName;
+                if (!qtyByProduct[product]) {
+                    qtyByProduct[product] = 0;
+                }
+                qtyByProduct[product] += item.qty;
+            });
+            
+            // Sort products by quantity and get top 5
+            const sortedProducts = Object.entries(qtyByProduct)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5);
+            
+            const productNames = sortedProducts.map(item => item[0]);
+            const productQuantities = sortedProducts.map(item => item[1]);
+            
+            charts.productsChart = new Chart(productsCtx, {
+                type: 'polarArea',
+                data: {
+                    labels: productNames,
+                    datasets: [{
+                        label: 'Quantity Sold',
+                        data: productQuantities,
+                        backgroundColor: [
+                            'rgba(59, 130, 246, 0.7)',
+                            'rgba(16, 185, 129, 0.7)',
+                            'rgba(245, 158, 11, 0.7)',
+                            'rgba(239, 68, 68, 0.7)',
+                            'rgba(139, 92, 246, 0.7)'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right'
+                        }
+                    }
+                }
+            });
+        }
+        
+        function updateFilters() {
+            if (currentData.length === 0) return;
+            
+            // Update party filter options
+            const partySelect = document.getElementById('partyFilter');
+            const parties = [...new Set(currentData.map(item => item.partyName))].sort();
+            
+            // Clear existing options except the first one
+            while (partySelect.options.length > 1) {
+                partySelect.remove(1);
+            }
+            
+            parties.forEach(party => {
+                const option = document.createElement('option');
+                option.value = party;
+                option.textContent = party;
+                partySelect.appendChild(option);
+            });
+            
+            // Update voucher type filter options
+            const voucherSelect = document.getElementById('voucherFilter');
+            
+            // Clear existing options except the first one
+            while (voucherSelect.options.length > 1) {
+                voucherSelect.remove(1);
+            }
+            
+            // Add all unique voucher types from data
+            allVoucherTypes.forEach(voucherType => {
+                const option = document.createElement('option');
+                option.value = voucherType;
+                option.textContent = voucherType;
+                voucherSelect.appendChild(option);
+            });
+            
+            // Update product filter options
+            const productSelect = document.getElementById('productFilter');
+            const products = [...new Set(currentData.map(item => item.itemName))].sort();
+            
+            // Clear existing options except the first one
+            while (productSelect.options.length > 1) {
+                productSelect.remove(1);
+            }
+            
+            products.forEach(product => {
+                const option = document.createElement('option');
+                option.value = product;
+                option.textContent = product;
+                productSelect.appendChild(option);
+            });
+        }
+        
+        function updateSystemInfo() {
+            document.getElementById('sysRecords').textContent = currentData.length;
+            document.getElementById('sysLastUpdated').textContent = new Date().toLocaleString();
+        }
+        
+        function exportData() {
+            if (filteredData.length === 0) {
+                alert("No data to export. Please upload data first.");
+                return;
+            }
+            
+            // Convert data to CSV
+            const headers = ["S.No", "Date", "Party Name", "Vch Type", "Item Name", "Qty", "Rate", "Value", "GST %", "Grand Total"];
+            const csvData = filteredData.map(item => [
+                item.sNo,
+                item.date,
+                item.partyName,
+                item.vchType,
+                item.itemName,
+                item.qty,
+                item.rate,
+                item.value,
+                (item.gstRate * 100).toFixed(0) + "%",
+                item.grandTotal.toFixed(2)
+            ]);
+            
+            const csvContent = [
+                headers.join(","),
+                ...csvData.map(row => row.join(","))
+            ].join("\n");
+            
+            // Create download link
+            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `sales_data_${new Date().toISOString().slice(0,10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            alert(`Exported ${filteredData.length} records to CSV file.`);
+        }
+        
+        function downloadTemplate() {
+            // Create a simple Excel template
+            const templateData = [
+                ["Date", "Party Name", "Vch Type", "Item Name", "Qty", "Rate", "Value", "GST Rate %", "Grand Total"],
+                ["2023-10-01", "ABC Traders", "Sales", "Product A", "10", "100", "1000", "18", "1180"],
+                ["2023-10-02", "XYZ Enterprises", "Purchase", "Product B", "5", "200", "1000", "12", "1120"],
+                ["2023-10-03", "Test Company", "Return", "Product C", "8", "150", "1200", "18", "1416"]
+            ];
+            
+            const csvContent = templateData.map(row => row.join(",")).join("\n");
+            
+            // Create download link
+            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = "sales_data_template.csv";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+        
+        function backupData() {
+            if (currentData.length === 0) {
+                alert("No data to backup. Please upload data first.");
+                return;
+            }
+            
+            // Create JSON backup
+            const backup = {
+                timestamp: new Date().toISOString(),
+                recordCount: currentData.length,
+                data: currentData
+            };
+            
+            const jsonContent = JSON.stringify(backup, null, 2);
+            
+            // Create download link
+            const blob = new Blob([jsonContent], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `sales_backup_${new Date().toISOString().slice(0,10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            alert(`Backup created with ${currentData.length} records.`);
+        }
+    </script>
+</body>
+</html>
